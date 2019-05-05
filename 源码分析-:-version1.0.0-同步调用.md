@@ -187,7 +187,8 @@ com.alibaba.dubbo.rpc.protocol.ProtocolFilterWrapper#buildInvokerChain
         return last;
     }
 
-### 去请求provide数据通过底层通讯netty的NIO进行
+### consumer 请求 provide 数据  
+com.alibaba.dubbo.rpc.protocol.dubbo.DubboInvoker#doInvoke
 
     @Override
     protected Result doInvoke(final Invocation invocation) throws Throwable {
@@ -293,18 +294,31 @@ com.alibaba.dubbo.rpc.protocol.ProtocolFilterWrapper#buildInvokerChain
     }
 
 ### 写入字节流 
- 
+		协议头是16字节的定长数据：
+		2字节short类型的Magic
+		1字节的消息标志位
+		5位序列化id
+		1位心跳还是正常请求
+		1位双向还是单向
+		1位请求还是响应
+		1字节的状态位
+		8字节的消息id
+		4字节数据长度 
+
+
     //核心的请求详细方法-> 1.设置请求头  2.encode 请求头 3.序列化
     protected void encodeRequest(Channel channel, ChannelBuffer buffer, Request req) throws IOException {
-        Serialization serialization = getSerialization(channel);
-        // header.
+        //序列化方式
+        //也是根据SPI扩展来获取，url中没指定的话默认使用hessian2 
+       Serialization serialization = getSerialization(channel);
+        // header.长度为16字节的数组，协议头
         byte[] header = new byte[HEADER_LENGTH];//16位头
         // set magic number.
         Bytes.short2bytes(MAGIC, header);//2位魔数
 
-        // set request and serialization flag.
+        //序列化方式
         header[2] = (byte) (FLAG_REQUEST | serialization.getContentTypeId());
-
+        /心跳消息还是正常消息
         if (req.isTwoWay()) header[2] |= FLAG_TWOWAY;
         if (req.isEvent()) header[2] |= FLAG_EVENT;
 
@@ -317,8 +331,10 @@ com.alibaba.dubbo.rpc.protocol.ProtocolFilterWrapper#buildInvokerChain
         ChannelBufferOutputStream bos = new ChannelBufferOutputStream(buffer);
         ObjectOutput out = serialization.serialize(channel.getUrl(), bos);
         if (req.isEvent()) {
+              //心跳
             encodeEventData(channel, out, req.getData());
         } else {
+           //正常响应
             encodeRequestData(channel, out, req.getData());//加码请求头->详情在下面
         }
         out.flushBuffer();
@@ -328,12 +344,15 @@ com.alibaba.dubbo.rpc.protocol.ProtocolFilterWrapper#buildInvokerChain
         bos.flush();
         bos.close();
         int len = bos.writtenBytes();
+       //查看消息长度是否过长 payload 最大8M 
         checkPayload(channel, len);
         Bytes.int2bytes(len, header, 12);
 
         // write
         buffer.writerIndex(savedWriteIndex);
+         //buffer写出去的位置从writerIndex开始，加上header长度，加上数据长度 
         buffer.writeBytes(header); // write header.
+        //buffer写出去的位置从writerIndex开始，加上header长度，加上数据长度
         buffer.writerIndex(savedWriteIndex + HEADER_LENGTH + len);
     }
 
