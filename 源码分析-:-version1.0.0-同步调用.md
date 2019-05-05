@@ -206,7 +206,7 @@ com.alibaba.dubbo.rpc.protocol.ProtocolFilterWrapper#buildInvokerChain
             boolean isAsync = RpcUtils.isAsync(getUrl(), invocation);
             boolean isOneway = RpcUtils.isOneway(getUrl(), invocation);
             int timeout = getUrl().getMethodParameter(methodName, Constants.TIMEOUT_KEY, Constants.DEFAULT_TIMEOUT);
-            if (isOneway) { //单向连接
+            if (isOneway) { //单向连接 （利用ExchangeClient对象向服务端发送请求消息之后，立即返回空RpcResult对象）
                 boolean isSent = getUrl().getMethodParameter(methodName, Constants.SENT_KEY, false);
                 currentClient.send(inv, isSent);
                 RpcContext.getContext().setFuture(null);
