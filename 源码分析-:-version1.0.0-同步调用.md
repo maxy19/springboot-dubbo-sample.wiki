@@ -187,20 +187,220 @@ com.alibaba.dubbo.rpc.protocol.ProtocolFilterWrapper#buildInvokerChain
         return last;
     }
 
-### 调用provide方法 使用javassist动态代理
-com.alibaba.dubbo.rpc.proxy.javassist.JavassistProxyFactory#getInvoker
+### 去请求provide数据通过底层通讯netty的NIO进行
 
     @Override
-    public <T> Invoker<T> getInvoker(T proxy, Class<T> type, URL url) {
-        // TODO Wrapper cannot handle this scenario correctly: the classname contains '$'
-        final Wrapper wrapper = Wrapper.getWrapper(proxy.getClass().getName().indexOf('$') < 0 ? proxy.getClass() : type);
-        return new AbstractProxyInvoker<T>(proxy, type, url) {
-            @Override
-            protected Object doInvoke(T proxy, String methodName,
-                                      Class<?>[] parameterTypes,
-                                      Object[] arguments) throws Throwable {
-                return wrapper.invokeMethod(proxy, methodName, parameterTypes, arguments);
+    protected Result doInvoke(final Invocation invocation) throws Throwable {
+        RpcInvocation inv = (RpcInvocation) invocation;
+        final String methodName = RpcUtils.getMethodName(invocation);
+        inv.setAttachment(Constants.PATH_KEY, getUrl().getPath());
+        inv.setAttachment(Constants.VERSION_KEY, version);
+
+        ExchangeClient currentClient;
+        if (clients.length == 1) {
+            currentClient = clients[0];
+        } else {
+            currentClient = clients[index.getAndIncrement() % clients.length];
+        }
+        try {
+            boolean isAsync = RpcUtils.isAsync(getUrl(), invocation);
+            boolean isOneway = RpcUtils.isOneway(getUrl(), invocation);
+            int timeout = getUrl().getMethodParameter(methodName, Constants.TIMEOUT_KEY, Constants.DEFAULT_TIMEOUT);
+            if (isOneway) { //单向连接
+                boolean isSent = getUrl().getMethodParameter(methodName, Constants.SENT_KEY, false);
+                currentClient.send(inv, isSent);
+                RpcContext.getContext().setFuture(null);
+                return new RpcResult();
+            } else if (isAsync) { //异步连接
+                ResponseFuture future = currentClient.request(inv, timeout);
+                RpcContext.getContext().setFuture(new FutureAdapter<Object>(future));
+                return new RpcResult();
+            } else {
+                //同步连接
+                RpcContext.getContext().setFuture(null);
+                return (Result) currentClient.request(inv, timeout).get();
             }
-        };
+        } catch (TimeoutException e) {
+            throw new RpcException(RpcException.TIMEOUT_EXCEPTION, "Invoke remote method timeout. method: " + invocation.getMethodName() + ", provider: " + getUrl() + ", cause: " + e.getMessage(), e);
+        } catch (RemotingException e) {
+            throw new RpcException(RpcException.NETWORK_EXCEPTION, "Failed to invoke remote method: " + invocation.getMethodName() + ", provider: " + getUrl() + ", cause: " + e.getMessage(), e);
+        }
     }
 
+### 封装request
+
+    @Override
+    public ResponseFuture request(Object request, int timeout) throws RemotingException {
+        if (closed) {
+            throw new RemotingException(this.getLocalAddress(), null, "Failed to send request " + request + ", cause: The channel " + this + " is closed!");
+        }
+        // create request.
+        Request req = new Request();
+        req.setVersion("2.0.0");
+        req.setTwoWay(true);
+        req.setData(request);
+        DefaultFuture future = new DefaultFuture(channel, req, timeout);
+        try {
+            channel.send(req); //发送请求
+        } catch (RemotingException e) {
+            future.cancel();
+            throw e;
+        }
+        return future;
+    }
+
+### netty开始发送
+
+    //请求的message
+
+    result = {Request@7473} "Request [id=3, version=2.0.0, twoway=true, event=false, broken=false, data=RpcInvocation         
+    [methodName=getGoodsByOrderId, parameterTypes=[class java.lang.Long], arguments=[1], attachments= 
+    {path=com.mxy.api.facade.GoodsFacade, interface=com.mxy.api.facade.GoodsFacade, version=1.0.0}]]"
+    mId = 3
+    mVersion = "2.0.0"
+    mTwoWay = true
+    mEvent = false
+    mBroken = false
+    mData = {RpcInvocation@6914} "RpcInvocation [methodName=getGoodsByOrderId, parameterTypes=[class java.lang.Long], 
+    arguments=[1], attachments={path=com.mxy.api.facade.GoodsFacade, interface=com.mxy.api.facade.GoodsFacade, 
+    version=1.0.0}]"
+
+
+    @Override
+    public void send(Object message, boolean sent) throws RemotingException {
+        super.send(message, sent);
+
+        boolean success = true;
+        int timeout = 0;
+        try {
+            ChannelFuture future = channel.write(message);//发送请求数据
+            if (sent) {
+                timeout = getUrl().getPositiveParameter(Constants.TIMEOUT_KEY, Constants.DEFAULT_TIMEOUT);
+                success = future.await(timeout);
+            }
+            Throwable cause = future.getCause();
+            if (cause != null) {
+                throw cause;
+            }
+        } catch (Throwable e) {
+            throw new RemotingException(this, "Failed to send message " + message + " to " + getRemoteAddress() + ", cause: " + e.getMessage(), e);
+        }
+
+        if (!success) {
+            throw new RemotingException(this, "Failed to send message " + message + " to " + getRemoteAddress()
+                    + "in timeout(" + timeout + "ms) limit");
+        }
+    }
+
+### 写入字节流 
+ 
+    //核心的请求详细方法-> 1.设置请求头  2.encode 请求头 3.序列化
+    protected void encodeRequest(Channel channel, ChannelBuffer buffer, Request req) throws IOException {
+        Serialization serialization = getSerialization(channel);
+        // header.
+        byte[] header = new byte[HEADER_LENGTH];//16位头
+        // set magic number.
+        Bytes.short2bytes(MAGIC, header);//2位魔数
+
+        // set request and serialization flag.
+        header[2] = (byte) (FLAG_REQUEST | serialization.getContentTypeId());
+
+        if (req.isTwoWay()) header[2] |= FLAG_TWOWAY;
+        if (req.isEvent()) header[2] |= FLAG_EVENT;
+
+        // set request id.
+        Bytes.long2bytes(req.getId(), header, 4);
+
+        // encode request data.
+        int savedWriteIndex = buffer.writerIndex();
+        buffer.writerIndex(savedWriteIndex + HEADER_LENGTH);
+        ChannelBufferOutputStream bos = new ChannelBufferOutputStream(buffer);
+        ObjectOutput out = serialization.serialize(channel.getUrl(), bos);
+        if (req.isEvent()) {
+            encodeEventData(channel, out, req.getData());
+        } else {
+            encodeRequestData(channel, out, req.getData());//加码请求头->详情在下面
+        }
+        out.flushBuffer();
+        if (out instanceof Cleanable) {
+            ((Cleanable) out).cleanup();
+        }
+        bos.flush();
+        bos.close();
+        int len = bos.writtenBytes();
+        checkPayload(channel, len);
+        Bytes.int2bytes(len, header, 12);
+
+        // write
+        buffer.writerIndex(savedWriteIndex);
+        buffer.writeBytes(header); // write header.
+        buffer.writerIndex(savedWriteIndex + HEADER_LENGTH + len);
+    }
+
+### 2.加码请求头
+com.alibaba.dubbo.rpc.protocol.dubbo.DubboCodec#encodeRequestData
+
+    @Override
+    protected void encodeRequestData(Channel channel, ObjectOutput out, Object data) throws IOException {
+        RpcInvocation inv = (RpcInvocation) data;
+
+        out.writeUTF(inv.getAttachment(Constants.DUBBO_VERSION_KEY, DUBBO_VERSION));
+        out.writeUTF(inv.getAttachment(Constants.PATH_KEY));
+        out.writeUTF(inv.getAttachment(Constants.VERSION_KEY));
+
+        out.writeUTF(inv.getMethodName());
+        out.writeUTF(ReflectUtils.getDesc(inv.getParameterTypes()));
+        Object[] args = inv.getArguments();
+        if (args != null)
+            for (int i = 0; i < args.length; i++) {
+                out.writeObject(encodeInvocationArgument(channel, inv, i));
+            }
+        //调用hession com.alibaba.dubbo.common.serialize.hessian2.Hessian2ObjectOutput#writeObject 
+        out.writeObject(inv.getAttachments());
+    }
+
+### 3.序列化
+
+    @Override
+    public void writeObject(Object object)
+            throws IOException {
+        if (object == null) {
+            writeNull();
+            return;
+        }
+        Serializer serializer;
+        //进行序列化
+        serializer = findSerializerFactory().getSerializer(object.getClass());
+        //发送
+        serializer.writeObject(object, this); ↓方法详情
+    }
+    
+### 发送数据到provide
+
+    @Override
+    public void writeObject(Object obj, AbstractHessianOutput out)
+            throws IOException {
+        if (out.addRef(obj))
+            return;
+
+        Map map = (Map) obj;
+
+        Class cl = obj.getClass();
+
+        if (cl.equals(HashMap.class)
+                || !_isSendJavaType
+                || !(obj instanceof java.io.Serializable))
+            out.writeMapBegin(null);
+        else
+            out.writeMapBegin(obj.getClass().getName());
+
+        Iterator iter = map.entrySet().iterator();
+        //遍历循环map 
+        while (iter.hasNext()) {
+            Map.Entry entry = (Map.Entry) iter.next();
+            out.writeObject(entry.getKey());
+            out.writeObject(entry.getValue());
+        }
+        //结束
+        out.writeMapEnd();
+    }
