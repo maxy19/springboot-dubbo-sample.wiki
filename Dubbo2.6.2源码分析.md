@@ -1,16 +1,3 @@
 Welcome to the think-for-springboot-dubbo-sample wiki!
-###分析每个每个具体功能的代码实现与总结
-1. version：1.0.0 同步调用实现 已完成
-* 源码分析地址：整理中
-2. version：2.0.0 异步调用实现 已完成
-* 源码分析地址：整理中
-3. version：3.0.0 负载均衡实现 已完成
-* 源码分析地址：整理中
-4. version：4.0.0 本地缓存 已完成
-* 源码分析地址：整理中
-5. version：5.0.0 服务降级+本地伪装 已完成
-* 源码分析地址：整理中
-6. version：6.0.0 事件通知 已完成
-* 源码分析地址：整理中
-7. version：7.0.0 并发控制 已完成
-* 源码分析地址：整理中
+
+![Dubbo 调用链路](https://img-blog.csdn.net/20170515164724425?watermark/2/text/aHR0cDovL2Jsb2cuY3Nkbi5uZXQvbWVpbG9uZ193aHB1/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70/gravity/Center)
