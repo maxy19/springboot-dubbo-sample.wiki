@@ -395,7 +395,7 @@ com.alibaba.dubbo.rpc.protocol.dubbo.DubboCodec#encodeRequestData
         serializer.writeObject(object, this); ↓方法详情
     }
     
-### 发送数据到provide
+### 4.发送数据到provide
 
     @Override
     public void writeObject(Object obj, AbstractHessianOutput out)
@@ -424,3 +424,9 @@ com.alibaba.dubbo.rpc.protocol.dubbo.DubboCodec#encodeRequestData
         //结束
         out.writeMapEnd();
     }
+
+***
+
+### Service接受后的处理
+
+
