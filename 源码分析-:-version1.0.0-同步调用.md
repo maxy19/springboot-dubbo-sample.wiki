@@ -372,6 +372,7 @@ com.alibaba.dubbo.rpc.protocol.dubbo.DubboCodec#encodeRequestData
         Object[] args = inv.getArguments();
         if (args != null)
             for (int i = 0; i < args.length; i++) {
+                //设置callback状态 
                 out.writeObject(encodeInvocationArgument(channel, inv, i));
             }
         //调用hession com.alibaba.dubbo.common.serialize.hessian2.Hessian2ObjectOutput#writeObject 
