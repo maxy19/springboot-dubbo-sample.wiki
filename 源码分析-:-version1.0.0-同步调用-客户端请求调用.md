@@ -338,6 +338,7 @@ com.alibaba.dubbo.remoting.exchange.codec.ExchangeCodec#encodeRequest
            //正常响应
             encodeRequestData(channel, out, req.getData());//加码请求头->详情在下面
         }
+        //将字节流消息发送到netty
         out.flushBuffer();
         if (out instanceof Cleanable) {
             ((Cleanable) out).cleanup();
@@ -357,77 +358,8 @@ com.alibaba.dubbo.remoting.exchange.codec.ExchangeCodec#encodeRequest
         buffer.writerIndex(savedWriteIndex + HEADER_LENGTH + len);
     }
 
-### 2.加码请求头
-com.alibaba.dubbo.rpc.protocol.dubbo.DubboCodec#encodeRequestData
+ 
+ 
 
-    @Override
-    protected void encodeRequestData(Channel channel, ObjectOutput out, Object data) throws IOException {
-        RpcInvocation inv = (RpcInvocation) data;
-
-        out.writeUTF(inv.getAttachment(Constants.DUBBO_VERSION_KEY, DUBBO_VERSION));
-        out.writeUTF(inv.getAttachment(Constants.PATH_KEY));
-        out.writeUTF(inv.getAttachment(Constants.VERSION_KEY));
-
-        out.writeUTF(inv.getMethodName());
-        out.writeUTF(ReflectUtils.getDesc(inv.getParameterTypes()));
-        Object[] args = inv.getArguments();
-        if (args != null)
-            for (int i = 0; i < args.length; i++) {
-                //设置callback状态 
-                out.writeObject(encodeInvocationArgument(channel, inv, i));
-            }
-        //调用hession com.alibaba.dubbo.common.serialize.hessian2.Hessian2ObjectOutput#writeObject 
-        out.writeObject(inv.getAttachments());
-    }
-
-### 3.序列化
-
-    @Override
-    public void writeObject(Object object)
-            throws IOException {
-        if (object == null) {
-            writeNull();
-            return;
-        }
-        Serializer serializer;
-        //进行序列化
-        serializer = findSerializerFactory().getSerializer(object.getClass());
-        //发送
-        serializer.writeObject(object, this); ↓方法详情
-    }
-    
-### 4.发送数据到provide
-
-    @Override
-    public void writeObject(Object obj, AbstractHessianOutput out)
-            throws IOException {
-        if (out.addRef(obj))
-            return;
-
-        Map map = (Map) obj;
-
-        Class cl = obj.getClass();
-
-        if (cl.equals(HashMap.class)
-                || !_isSendJavaType
-                || !(obj instanceof java.io.Serializable))
-            out.writeMapBegin(null);
-        else
-            out.writeMapBegin(obj.getClass().getName());
-
-        Iterator iter = map.entrySet().iterator();
-        //遍历循环map 
-        while (iter.hasNext()) {
-            Map.Entry entry = (Map.Entry) iter.next();
-            out.writeObject(entry.getKey());
-            out.writeObject(entry.getValue());
-        }
-        //结束
-        out.writeMapEnd();
-    }
-
-***
-
-### Service接受后的处理
-
+ 
 
