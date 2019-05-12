@@ -294,6 +294,8 @@ com.alibaba.dubbo.rpc.protocol.dubbo.DubboInvoker#doInvoke
     }
 
 ### 写入字节流 
+com.alibaba.dubbo.remoting.exchange.codec.ExchangeCodec#encodeRequest
+
 		协议头是16字节的定长数据：
 		2字节short类型的Magic
 		1字节的消息标志位
@@ -304,7 +306,6 @@ com.alibaba.dubbo.rpc.protocol.dubbo.DubboInvoker#doInvoke
 		1字节的状态位
 		8字节的消息id
 		4字节数据长度 
-
 
     //核心的请求详细方法-> 1.设置请求头  2.encode 请求头 3.序列化
     protected void encodeRequest(Channel channel, ChannelBuffer buffer, Request req) throws IOException {
@@ -348,7 +349,7 @@ com.alibaba.dubbo.rpc.protocol.dubbo.DubboInvoker#doInvoke
         checkPayload(channel, len);
         Bytes.int2bytes(len, header, 12);
 
-        // write
+        // write 这里才是开始写入流 上面都是准备数据
         buffer.writerIndex(savedWriteIndex);
          //buffer写出去的位置从writerIndex开始，加上header长度，加上数据长度 
         buffer.writeBytes(header); // write header.
