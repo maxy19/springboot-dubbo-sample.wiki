@@ -1,6 +1,3 @@
-### SpringBoot与Dubbo结合
-
-
 #### Spring开始启动(链路调用) 
 
       com.mxy.provide.DubboProvideApplication#main
