@@ -1,3 +1,6 @@
+### SpringBoot与Dubbo结合
+
+
 #### Spring开始启动(链路调用) 
 
       com.mxy.provide.DubboProvideApplication#main
@@ -205,7 +208,9 @@
         }
     }   
 
-###### com.alibaba.dubbo.config.ServiceConfig#doExportUrlsFor1Protocol
+#### com.alibaba.dubbo.config.ServiceConfig#doExportUrlsFor1Protocol >  
+
+> 核心方法->javasis Proxy -> init zkClient->conn ZK ->zk.create note->doSubscribe
 
      private void doExportUrlsFor1Protocol(ProtocolConfig protocolConfig, List<URL> registryURLs) {
         String name = protocolConfig.getName();
@@ -331,36 +336,36 @@
 
             // export to local if the config is not remote (export to remote only when config is remote)
             
->             if (!Constants.SCOPE_REMOTE.toString().equalsIgnoreCase(scope)) {
->                 exportLocal(url);
->             }
-        
-    // export to remote if the config is not local (export to local only when config is local)
-    if (!Constants.SCOPE_LOCAL.toString().equalsIgnoreCase(scope)) {
-        if (logger.isInfoEnabled()) {
-            logger.info("Export dubbo service " + interfaceClass.getName() + " to url " + url);
-        }
-        if (registryURLs != null && !registryURLs.isEmpty()) { //注册中心地址存在
-            for (URL registryURL : registryURLs) {
-                url = url.addParameterIfAbsent(Constants.DYNAMIC_KEY, registryURL.getParameter(Constants.DYNAMIC_KEY));
-                URL monitorUrl = loadMonitor(registryURL);
-                if (monitorUrl != null) {
-                    url = url.addParameterAndEncoded(Constants.MONITOR_KEY, monitorUrl.toFullString());
-                }
-                if (logger.isInfoEnabled()) {
-                    logger.info("Register dubbo service " + interfaceClass.getName() + " url " + url + " to registry " + registryURL);
-                }
-                Invoker<?> invoker = proxyFactory.getInvoker(ref, (Class) interfaceClass, registryURL.addParameterAndEncoded(Constants.EXPORT_KEY, url.toFullString()));
-                DelegateProviderMetaDataInvoker wrapperInvoker = new DelegateProviderMetaDataInvoker(invoker, this);
-                //向zk注册接口信息
-                //调用 com.alibaba.dubbo.rpc.protocol.dubbo.DubboProtocol#export
-                Exporter<?> exporter = protocol.export(wrapperInvoker);
-                exporters.add(exporter);
+            if (!Constants.SCOPE_REMOTE.toString().equalsIgnoreCase(scope)) {
+                exportLocal(url);
             }
-        } else {
-            Invoker<?> invoker = proxyFactory.getInvoker(ref, (Class) interfaceClass, url);
-            DelegateProviderMetaDataInvoker wrapperInvoker = new DelegateProviderMetaDataInvoker(invoker, this);
-           
+        
+           // export to remote if the config is not local (export to local only when config is local)
+            if (!Constants.SCOPE_LOCAL.toString().equalsIgnoreCase(scope)) {
+                if (logger.isInfoEnabled()) {
+                    logger.info("Export dubbo service " + interfaceClass.getName() + " to url " + url);
+                }
+                if (registryURLs != null && !registryURLs.isEmpty()) { //注册中心地址存在
+                    for (URL registryURL : registryURLs) {
+                        url = url.addParameterIfAbsent(Constants.DYNAMIC_KEY, registryURL.getParameter(Constants.DYNAMIC_KEY));
+                        URL monitorUrl = loadMonitor(registryURL);
+                        if (monitorUrl != null) {
+                            url = url.addParameterAndEncoded(Constants.MONITOR_KEY, monitorUrl.toFullString());
+                        }
+                        if (logger.isInfoEnabled()) {
+                            logger.info("Register dubbo service " + interfaceClass.getName() + " url " + url + " to registry " + registryURL);
+                        }
+>                         //1.生成代理对象
+>                         Invoker<?> invoker = proxyFactory.getInvoker(ref, (Class) interfaceClass, registryURL.addParameterAndEncoded(Constants.EXPORT_KEY, url.toFullString()));
+                        DelegateProviderMetaDataInvoker wrapperInvoker = new DelegateProviderMetaDataInvoker(invoker, this);
+>                 //2.ZK创建链接
+>                 //3.注册并暴露服务
+>                Exporter<?> exporter = protocol.export(wrapperInvoker);
+>                exporters.add(exporter);
+                }
+            } else {
+                Invoker<?> invoker = proxyFactory.getInvoker(ref, (Class) interfaceClass, url);
+                DelegateProviderMetaDataInvoker wrapperInvoker = new DelegateProviderMetaDataInvoker(invoker, this);
                     Exporter<?> exporter = protocol.export(wrapperInvoker);
                     exporters.add(exporter);
                 }
@@ -369,29 +374,11 @@
         this.urls.add(url);
         }
 
-###### com.alibaba.dubbo.config.ServiceConfig#exportLocal
+>  com.alibaba.dubbo.config.ServiceConfig#exportLocal
+>  com.alibaba.dubbo.rpc.proxy.wrapper.StubProxyFactoryWrapper#getInvoker 
+>  com.alibaba.dubbo.rpc.proxy.javassist.JavassistProxyFactory#getInvoker
 
-    //调用Proxy
-    private void exportLocal(URL url) {
-        if (!Constants.LOCAL_PROTOCOL.equalsIgnoreCase(url.getProtocol())) {
-            URL local = URL.valueOf(url.toFullString())
-                    .setProtocol(Constants.LOCAL_PROTOCOL)
-                    .setHost(LOCALHOST)
-                    .setPort(0);
-            ServiceClassHolder.getInstance().pushServiceClass(getServiceClass(ref));
-            //export 负责导出 getInvoker 负责获取Proxy对象
-            Exporter<?> exporter = protocol.export(
-                    proxyFactory.getInvoker(ref, (Class) interfaceClass, local));
-            exporters.add(exporter);
-            //打印已经注册的代理对象供客户端使用
-            logger.info("Export dubbo service " + interfaceClass.getName() + " to local registry");
-        }
-    }
-    
-###### com.alibaba.dubbo.rpc.proxy.wrapper.StubProxyFactoryWrapper#getInvoker
-###### com.alibaba.dubbo.rpc.proxy.javassist.JavassistProxyFactory#getInvoker
-
-    //启动后生成代理对象
+    //1.生成代理对象
     public <T> Invoker<T> getInvoker(T proxy, Class<T> type, URL url) {
         // TODO Wrapper cannot handle this scenario correctly: the classname contains '$'
         final Wrapper wrapper = Wrapper.getWrapper(proxy.getClass().getName().indexOf('$') < 0 ? proxy.getClass() : type);
@@ -405,13 +392,158 @@
         };
     }
     
+>  com.alibaba.dubbo.rpc.protocol.ProtocolListenerWrapper#export
+>  com.alibaba.dubbo.rpc.protocol.ProtocolFilterWrapper#export
+>  com.alibaba.dubbo.qos.protocol.QosProtocolWrapper#export
+>  com.alibaba.dubbo.registry.integration.RegistryProtocol#export  
+    
+
+    public <T> Exporter<T> export(final Invoker<T> originInvoker) throws RpcException {
+        //export invoker
+        final ExporterChangeableWrapper<T> exporter = doLocalExport(originInvoker);
+
+        URL registryUrl = getRegistryUrl(originInvoker);
+
+        //registry provider
+        final Registry registry = getRegistry(originInvoker);
+        final URL registedProviderUrl = getRegistedProviderUrl(originInvoker);
+
+        //to judge to delay publish whether or not
+        boolean register = registedProviderUrl.getParameter("register", true);
+
+        ProviderConsumerRegTable.registerProvider(originInvoker, registryUrl, registedProviderUrl);
+
+>         if (register) {
+>             //init ZKclient and conn ZK
+>             register(registryUrl, registedProviderUrl);
+>             ProviderConsumerRegTable.getProviderWrapper(originInvoker).setReg(true);
+>         }
+
+        // Subscribe the override data 订阅并覆盖数据
+        // FIXME When the provider subscribes, it will affect the scene : a certain JVM exposes the service and call the same service. Because the subscribed is cached key with the name of the service, it causes the subscription information to cover.
+        
+        final URL overrideSubscribeUrl = getSubscribedOverrideUrl(registedProviderUrl);
+        final OverrideListener overrideSubscribeListener = new OverrideListener(overrideSubscribeUrl, originInvoker);
+        overrideListeners.put(overrideSubscribeUrl, overrideSubscribeListener);
+>           //注册接口信息到ZK
+>         registry.subscribe(overrideSubscribeUrl, overrideSubscribeListener);
+         
+        return new DestroyableExporter<T>(exporter, originInvoker, overrideSubscribeUrl, registedProviderUrl);
+    }
+
+>  com.alibaba.dubbo.registry.support.AbstractRegistryFactory#getRegistry
+>  com.alibaba.dubbo.registry.zookeeper.ZookeeperRegistryFactory#createRegistyr
+>  com.alibaba.dubbo.registry.zookeeper.ZookeeperRegistry#ZookeeperRegistry
+
+      public ZookeeperRegistry(URL url, ZookeeperTransporter zookeeperTransporter) {
+            super(url);
+            if (url.isAnyHost()) {
+                throw new IllegalStateException("registry address == null");
+            }
+            String group = url.getParameter(Constants.GROUP_KEY, DEFAULT_ROOT);
+            if (!group.startsWith(Constants.PATH_SEPARATOR)) {
+                group = Constants.PATH_SEPARATOR + group;
+            }
+            this.root = group;
+>             // 链接ZK
+>             zkClient = zookeeperTransporter.connect(url);
+
+            zkClient.addStateListener(new StateListener() {
+                @Override
+                public void stateChanged(int state) {
+                    if (state == RECONNECTED) {
+                        try {
+                            recover();
+                        } catch (Exception e) {
+                            logger.error(e.getMessage(), e);
+                        }
+                    }
+                }
+            });
+        }
+> com.alibaba.dubbo.registry.support.FailbackRegistry#subscribe
+> com.alibaba.dubbo.registry.zookeeper.ZookeeperRegistry#doSubscribe
+
+    //发布
+    protected void doSubscribe(final URL url, final NotifyListener listener) {
+        try {
+            if (Constants.ANY_VALUE.equals(url.getServiceInterface())) {
+                String root = toRootPath();
+                ConcurrentMap<NotifyListener, ChildListener> listeners = zkListeners.get(url);
+                if (listeners == null) {
+                    zkListeners.putIfAbsent(url, new ConcurrentHashMap<NotifyListener, ChildListener>());
+                    listeners = zkListeners.get(url);
+                }
+                ChildListener zkListener = listeners.get(listener);
+                if (zkListener == null) {
+                    listeners.putIfAbsent(listener, new ChildListener() {
+                        @Override
+                        public void childChanged(String parentPath, List<String> currentChilds) {
+                            for (String child : currentChilds) {
+                                child = URL.decode(child);
+                                if (!anyServices.contains(child)) {
+                                    anyServices.add(child);
+                                    subscribe(url.setPath(child).addParameters(Constants.INTERFACE_KEY, child,
+                                            Constants.CHECK_KEY, String.valueOf(false)), listener);
+                                }
+                            }
+                        }
+                    });
+                    zkListener = listeners.get(listener);
+                }
+                zkClient.create(root, false);
+                List<String> services = zkClient.addChildListener(root, zkListener);
+                if (services != null && !services.isEmpty()) {
+                    for (String service : services) {
+                        service = URL.decode(service);
+                        anyServices.add(service);
+                        subscribe(url.setPath(service).addParameters(Constants.INTERFACE_KEY, service,
+                                Constants.CHECK_KEY, String.valueOf(false)), listener);
+                    }
+                }
+            } else {
+                List<URL> urls = new ArrayList<URL>();
+                for (String path : toCategoriesPath(url)) {
+                    ConcurrentMap<NotifyListener, ChildListener> listeners = zkListeners.get(url);
+                    if (listeners == null) {
+                        zkListeners.putIfAbsent(url, new ConcurrentHashMap<NotifyListener, ChildListener>());
+                        listeners = zkListeners.get(url);
+                    }
+                    ChildListener zkListener = listeners.get(listener);
+                    if (zkListener == null) {
+                        listeners.putIfAbsent(listener, new ChildListener() {
+                            @Override
+                            public void childChanged(String parentPath, List<String> currentChilds) {
+                                ZookeeperRegistry.this.notify(url, listener, toUrlsWithEmpty(url, parentPath, currentChilds));
+                            }
+                        });
+                        zkListener = listeners.get(listener);
+                    }
+                      //创建节点
+                    zkClient.create(path, false);
+                    List<String> children = zkClient.addChildListener(path, zkListener);
+                    if (children != null) {
+                        urls.addAll(toUrlsWithEmpty(url, path, children));
+                    }
+                }
+                //打印log
+                notify(url, listener, urls);
+            }
+        } catch (Throwable e) {
+            throw new RpcException("Failed to subscribe " + url + " to zookeeper " + getUrl() + ", cause: " + e.getMessage(), e);
+        }
+    }
+
+
+    
+    
 ## 总结：
    Dubbo-Provide 做了哪些事
 1. 启动时候调用加载配置SPI 
 2. 生成代理对象
-3. 向ZK注册
+3. 创建ZK链接
+4. 向ZK注册
 
       
       
       
-
