@@ -415,7 +415,7 @@
         ProviderConsumerRegTable.registerProvider(originInvoker, registryUrl, registedProviderUrl);
 
 >         if (register) {
->             //init ZKclient and conn ZK
+>             //2.初始化并与ZK建立连接
 >             register(registryUrl, registedProviderUrl);
 >             ProviderConsumerRegTable.getProviderWrapper(originInvoker).setReg(true);
 >         }
@@ -465,7 +465,7 @@
 > com.alibaba.dubbo.registry.support.FailbackRegistry#subscribe
 > com.alibaba.dubbo.registry.zookeeper.ZookeeperRegistry#doSubscribe
 
-    //发布
+    //3.发布
     protected void doSubscribe(final URL url, final NotifyListener listener) {
         try {
             if (Constants.ANY_VALUE.equals(url.getServiceInterface())) {
@@ -520,8 +520,8 @@
                         });
                         zkListener = listeners.get(listener);
                     }
-                      //创建节点
-                    zkClient.create(path, false);
+>                       //创建节点
+>                     zkClient.create(path, false);
                     List<String> children = zkClient.addChildListener(path, zkListener);
                     if (children != null) {
                         urls.addAll(toUrlsWithEmpty(url, path, children));
@@ -535,12 +535,9 @@
         }
     }
 
-
-    
-    
 ## 总结：
    Dubbo-Provide 做了哪些事
-1. 启动时候调用加载配置SPI 
+1. 启动时候调用加载配置SPI 与 缓存实现类通过注解@Adapter 
 2. 生成代理对象
 3. 创建ZK链接
 4. 向ZK注册
