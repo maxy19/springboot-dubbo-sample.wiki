@@ -534,9 +534,9 @@
             throw new RpcException("Failed to subscribe " + url + " to zookeeper " + getUrl() + ", cause: " + e.getMessage(), e);
         }
     }
-
+    
 ## 总结：
-   Dubbo-Provide 做了哪些事
+   Dubbo-Provide 启动做了哪些事 ?
 1. 启动时候调用加载配置SPI 与 缓存实现类通过注解@Adapter 
 2. 生成代理对象
 3. 创建ZK链接
