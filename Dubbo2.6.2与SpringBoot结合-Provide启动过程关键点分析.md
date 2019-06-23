@@ -66,13 +66,7 @@
 >              export(); //入口
         }
     }
-    //如果没有延迟加载-> 初始化Bean后加载
-     public void afterPropertiesSet() throws Exception {
-        //省略若干行代码.....
-        if (!isDelay()) {
->             export();
-        }
-    }
+ 
 
 ###### com.alibaba.dubbo.config.ServiceConfig#export
 
@@ -93,11 +87,11 @@
             delayExportExecutor.schedule(new Runnable() {
                 @Override
                 public void run() {
-                    doExport();
+                    doExport();//延迟加载 使用定时线程池启动
                 }
             }, delay, TimeUnit.MILLISECONDS);
         } else {
-            doExport();
+            doExport();//直接加载
         }
     }
     
