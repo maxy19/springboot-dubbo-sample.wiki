@@ -63,7 +63,14 @@
             if (logger.isInfoEnabled()) {
                 logger.info("The service ready on spring started. service: " + getInterface());
             }
-            export();
+>              export(); //入口
+        }
+    }
+    //如果没有延迟加载-> 初始化Bean后加载
+     public void afterPropertiesSet() throws Exception {
+        //省略若干行代码.....
+        if (!isDelay()) {
+>             export();
         }
     }
 
